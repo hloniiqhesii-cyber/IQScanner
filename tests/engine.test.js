@@ -1,0 +1,28 @@
+const assert=require('node:assert/strict');
+require('../app/src/main/assets/engine.js');
+const E=global.IQEngine;
+assert.equal(E.candleDirection({open:1,close:2}),'BULLISH');
+assert.equal(E.candleDirection({open:2,close:1}),'BEARISH');
+assert.equal(E.resolveDirection({open:1,close:1}),'NO TRADE');
+assert.equal(E.resolveDirection({open:1,close:1},'previous','BULLISH'),'CALL');
+assert.equal(E.resolveDirection({open:1,close:2},'skip',null,true),'PUT');
+const candle={epoch:600,open:1,close:2};
+assert.equal(E.processCandle({asset:'X',candle,nowMs:600000}).status,'SIGNAL');
+assert.equal(E.processCandle({asset:'X',candle,nowMs:600000,lastKey:'X:600'}).status,'DUPLICATE');
+assert.equal(E.processCandle({asset:'X',candle,nowMs:603000}).status,'MISSED');
+assert.equal(E.processCandle({asset:'X',candle,nowMs:599000}).status,'NOT_OPEN');
+assert.equal(E.binaryNextStake({losses:10,profit:2,payout:.8,precision:2,base:1}).stake,15);
+assert.equal(E.binaryNextStake({losses:0,profit:1,payout:.8,precision:2,base:1}).stake,1.25);
+assert.equal(E.binaryNextStake({losses:10,profit:2,payout:.8,maxStake:10}).allowed,false);
+assert.equal(E.binaryNextStake({losses:10,profit:2,payout:.8,level:2,maxLevels:2}).allowed,false);
+assert.equal(E.forexNextLot({losses:10,profitPerLot:100,base:.01,min:.01,max:1,step:.01}).lots,.11);
+assert.equal(E.forexNextLot({losses:10,profitPerLot:100,base:.01,min:.01,max:.05,step:.01}).allowed,false);
+const ledger=new E.RecoveryLedger();
+ledger.settle('binary',-5);assert.equal(ledger.binary.loss,5);assert.equal(ledger.forex.loss,0);
+ledger.settle('binary',5);assert.equal(ledger.binary.loss,0);assert.equal(ledger.binary.level,0);
+ledger.settle('forex',-3,{dailyLossLimit:3});assert.equal(ledger.dailyLoss,8); // independent account losses, shared daily cap
+assert.equal(ledger.settle('binary',NaN).status,'UNRESOLVED');
+const closes=Array.from({length:40},(_,i)=>({close:100+i,open:99+i}));
+assert.ok(['CALL','PUT','NO TRADE'].includes(E.analyze(closes).signal));
+assert.equal(E.analyze(closes,{emaFast:9,emaSlow:21,rsiPeriod:14,momentumLookback:3}).signal,'CALL');
+console.log('IQ Scanner V3 engine tests passed');
